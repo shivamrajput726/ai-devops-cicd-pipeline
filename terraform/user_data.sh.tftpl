@@ -1,0 +1,71 @@
+#!/bin/bash
+set -euxo pipefail
+
+APP_NAME="${app_name}"
+APP_PORT="${app_port}"
+APP_IMAGE="${dockerhub_username}/${app_name}:${image_tag}"
+APP_DIR="/opt/${app_name}"
+RUN_SCRIPT="/usr/local/bin/${app_name}-run.sh"
+SERVICE_FILE="/etc/systemd/system/${app_name}.service"
+
+dnf install -y docker amazon-ssm-agent
+systemctl enable --now docker
+systemctl enable --now amazon-ssm-agent
+usermod -aG docker ec2-user
+
+mkdir -p "${APP_DIR}"
+
+cat > "${APP_DIR}/app.env" <<EOF
+PORT=${app_port}
+NODE_ENV=production
+LOG_LEVEL=${log_level}
+APP_VERSION=${image_tag}
+TRUST_PROXY=true
+SHUTDOWN_TIMEOUT_MS=10000
+REQUEST_TIMEOUT_MS=15000
+KEEP_ALIVE_TIMEOUT_MS=5000
+HEADERS_TIMEOUT_MS=16000
+EOF
+
+cat > "${RUN_SCRIPT}" <<EOF
+#!/bin/bash
+set -euxo pipefail
+
+docker pull "${APP_IMAGE}"
+docker rm -f "${APP_NAME}" || true
+
+exec docker run \
+  --rm \
+  --name "${APP_NAME}" \
+  --publish "${APP_PORT}:${app_port}" \
+  --env-file "${APP_DIR}/app.env" \
+  --health-cmd "node healthcheck.js" \
+  --health-interval 30s \
+  --health-timeout 5s \
+  --health-retries 3 \
+  --health-start-period 10s \
+  "${APP_IMAGE}"
+EOF
+
+chmod +x "${RUN_SCRIPT}"
+
+cat > "${SERVICE_FILE}" <<EOF
+[Unit]
+Description=${app_name} container service
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=simple
+ExecStart=${RUN_SCRIPT}
+ExecStop=-/usr/bin/docker stop ${app_name}
+Restart=always
+RestartSec=10
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now "${app_name}.service"

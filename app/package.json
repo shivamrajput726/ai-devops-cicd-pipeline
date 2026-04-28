@@ -1,0 +1,26 @@
+{
+  "name": "nodejs-devops-app",
+  "version": "1.0.0",
+  "description": "Production-ready Express.js service for Docker, Kubernetes, and CI/CD demos.",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --env-file=.env src/server.js",
+    "test": "node tests/health.test.js"
+  },
+  "keywords": [
+    "devops",
+    "docker",
+    "kubernetes",
+    "express"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
